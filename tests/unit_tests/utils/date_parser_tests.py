@@ -760,3 +760,22 @@ def test_datetime_eval_does_not_emit_parsedatetime_debug_logs(
         "flood production logs. Records: "
         + repr([(r.levelname, r.getMessage()) for r in parsedatetime_records])
     )
+
+
+def test_datetime_parser_uses_functools_lru_cache() -> None:
+    """
+    ``datetime_parser`` should be wrapped with ``functools.lru_cache`` and
+    referenced via the ``functools.`` prefix rather than a bare ``lru_cache``
+    import. Verify the cache wrapper is active and caching results.
+    """
+    from superset.utils import date_parser
+    from superset.utils.date_parser import datetime_parser
+
+    assert not hasattr(date_parser, "lru_cache")
+    assert hasattr(datetime_parser, "cache_info")
+
+    datetime_parser.cache_clear()
+    first = datetime_parser()
+    second = datetime_parser()
+    assert first is second
+    assert datetime_parser.cache_info().hits >= 1
