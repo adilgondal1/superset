@@ -17,10 +17,10 @@
 from __future__ import annotations
 
 import calendar
+import functools
 import logging
 import re
 from datetime import datetime, timedelta
-from functools import lru_cache
 from time import struct_time
 
 import pandas as pd
@@ -797,7 +797,7 @@ class EvalHolidayFunc:  # pylint: disable=too-few-public-methods
         )
 
 
-@lru_cache(maxsize=LRU_CACHE_MAX_SIZE)
+@functools.lru_cache(maxsize=LRU_CACHE_MAX_SIZE)
 def datetime_parser() -> ParseResults:  # pylint: disable=too-many-locals
     (  # pylint: disable=invalid-name
         DATETIME,  # noqa: N806
