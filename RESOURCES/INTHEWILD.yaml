@@ -493,6 +493,7 @@ categories:
 
     - name: Brilliant.org
       url: https://brilliant.org/
+      contributors: ["@silashundt"]
 
     - name: Cirrus Assessment
       url: https://cirrusassessment.com/
