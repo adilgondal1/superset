@@ -153,3 +153,58 @@ test('formatColumnValue with small number format and currency', () => {
   expect(result).toContain('€');
   expect(result).toContain('0.5000');
 });
+
+test('formatColumnValue falls back to main formatter when d3SmallNumberFormat is empty string', () => {
+  const formatter = getNumberFormatter('.8%');
+
+  const column: DataColumnMeta = {
+    key: 'pct_change',
+    label: 'Pct Change',
+    dataType: GenericDataType.Numeric,
+    formatter,
+    isNumeric: true,
+    config: {
+      d3SmallNumberFormat: '',
+    },
+  };
+
+  const [, result] = formatColumnValue(column, -0.00001229);
+  expect(result).toContain('%');
+  expect(result).toContain('-0.00122900');
+});
+
+test('formatColumnValue formats very small numbers with percentage format', () => {
+  const formatter = getNumberFormatter('.8%');
+
+  const column: DataColumnMeta = {
+    key: 'pct_change',
+    label: 'Pct Change',
+    dataType: GenericDataType.Numeric,
+    formatter,
+    isNumeric: true,
+    config: {
+      d3SmallNumberFormat: '.8%',
+    },
+  };
+
+  const [, result] = formatColumnValue(column, -0.00001229);
+  expect(result).toBe('-0.00122900%');
+});
+
+test('formatColumnValue falls back to main formatter when d3SmallNumberFormat is whitespace', () => {
+  const formatter = getNumberFormatter('.4%');
+
+  const column: DataColumnMeta = {
+    key: 'pct_change',
+    label: 'Pct Change',
+    dataType: GenericDataType.Numeric,
+    formatter,
+    isNumeric: true,
+    config: {
+      d3SmallNumberFormat: '   ',
+    },
+  };
+
+  const [, result] = formatColumnValue(column, 0.5);
+  expect(result).toBe('50.0000%');
+});
