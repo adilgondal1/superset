@@ -245,6 +245,54 @@ def test_df_to_escaped_csv_non_default_index():
     assert rows[2] == ["girl Mary", "safe"]
 
 
+def test_df_to_escaped_csv_mixed_types_with_none():
+    """
+    Vectorized escaping handles mixed-type object columns (strings and None)
+    without raising errors, and only escapes actual string values.
+    """
+    df = pd.DataFrame(
+        data={
+            "mixed": ["=cmd()", None, "safe", None, "-10"],
+            "numbers": [1, 2, 3, 4, 5],
+        }
+    )
+
+    escaped_csv_str = df_to_escaped_csv(df, encoding="utf8", index=False)
+    rows = [row.split(",") for row in escaped_csv_str.strip().split("\n")]
+
+    assert rows[0] == ["mixed", "numbers"]
+    assert rows[1] == ["'=cmd()", "1"]
+    # None becomes empty string in CSV output
+    assert rows[2] == ["", "2"]
+    assert rows[3] == ["safe", "3"]
+    assert rows[4] == ["", "4"]
+    assert rows[5] == ["-10", "5"]
+
+
+def test_df_to_escaped_csv_vectorized_consistency():
+    """
+    Verify that vectorized escaping produces the same output for a large
+    DataFrame as individual escape_value calls would.
+    """
+    n = 1000
+    values = ["=SUM(1)", "safe", "-10", "+cmd()", "@mention", "%pct"] * (n // 6 + 1)
+    df = pd.DataFrame(data={"col": values[:n]})
+
+    escaped_csv_str = df_to_escaped_csv(df, encoding="utf8", index=False)
+    rows = escaped_csv_str.strip().split("\n")[1:]  # skip header
+
+    # Build a reference DataFrame and escape it the same way to get the
+    # expected CSV output (including the escapechar layer from to_csv).
+    ref_df = pd.DataFrame(data={"col": values[:n]})
+    ref_df["col"] = ref_df["col"].map(csv.escape_value)
+    ref_csv = ref_df.to_csv(escapechar="\\", encoding="utf8", index=False)
+    ref_rows = ref_csv.strip().split("\n")[1:]
+
+    assert len(rows) == n
+    for i, (actual, expected) in enumerate(zip(rows, ref_rows, strict=True)):
+        assert actual == expected, f"Row {i}: expected {expected!r}, got {actual!r}"
+
+
 def test_get_chart_dataframe_returns_none_when_no_content(
     monkeypatch: pytest.MonkeyPatch,
 ):
