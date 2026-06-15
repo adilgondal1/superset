@@ -1009,6 +1009,11 @@ class SupersetAppInitializer:  # pylint: disable=too-many-public-methods
         encrypted_field_factory.init_app(self.superset_app)
 
     def setup_db(self) -> None:
+        engine_opts = self.superset_app.config.setdefault(
+            "SQLALCHEMY_ENGINE_OPTIONS", {}
+        )
+        engine_opts.setdefault("pool_pre_ping", True)
+
         db.init_app(self.superset_app)
 
         with self.superset_app.app_context():
