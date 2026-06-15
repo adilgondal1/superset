@@ -1043,3 +1043,17 @@ def test_apply_redshift_iam_authentication_neither_workgroup_nor_cluster() -> No
         )
 
     assert "must include either workgroup_name" in str(exc_info.value)
+
+
+def test_cachetools_dependency_available() -> None:
+    """Validate that cachetools is importable as an explicit dependency.
+
+    cachetools is used directly by superset.db_engine_specs.aws_iam but was
+    previously only available as a transitive dependency of google-auth.
+    See https://github.com/adilgondal1/superset/issues/12
+    """
+    from cachetools import TTLCache
+
+    cache: TTLCache[str, str] = TTLCache(maxsize=1, ttl=60)
+    cache["key"] = "value"
+    assert cache["key"] == "value"
