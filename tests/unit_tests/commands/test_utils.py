@@ -287,23 +287,23 @@ def test_validate_tags_no_changes_missing_permission(mock_sm, object_type):
 
 @pytest.mark.parametrize("object_type", OBJECT_TYPES)
 @patch("superset.commands.utils.security_manager")
-@patch("superset.commands.utils.TagDAO.find_by_id")
+@patch("superset.commands.utils.TagDAO.find_by_ids")
 def test_validate_tags_add_new_tags_can_write_on_tag(
-    mock_tag_find_by_id, mock_sm, object_type
+    mock_tag_find_by_ids, mock_sm, object_type
 ):
     """
     Test the ``validate_tags`` method when new_tags are added and user has
     permission to write on tag.
     """
     new_tag_ids = [tag.id for tag in MOCK_TAGS if tag.type == TagType.custom]
-    new_tag = {
-        "id": 10,
-        "name": "New test tag",
-        "type": TagType.custom,
-    }
-    new_tag_ids.append(new_tag["id"])
+    new_tag = Tag(
+        id=10,
+        name="New test tag",
+        type=TagType.custom,
+    )
+    new_tag_ids.append(new_tag.id)
 
-    mock_tag_find_by_id.return_value = new_tag
+    mock_tag_find_by_ids.return_value = [new_tag]
     mock_sm.can_access = MagicMock(return_value=True)
 
     validate_tags(object_type, MOCK_TAGS, new_tag_ids)
@@ -313,9 +313,9 @@ def test_validate_tags_add_new_tags_can_write_on_tag(
 
 @pytest.mark.parametrize("object_type", OBJECT_TYPES)
 @patch("superset.commands.utils.security_manager")
-@patch("superset.commands.utils.TagDAO.find_by_id")
+@patch("superset.commands.utils.TagDAO.find_by_ids")
 def test_validate_tags_add_new_tags_can_tag_on_object(
-    mock_tag_find_by_id, mock_sm, object_type
+    mock_tag_find_by_ids, mock_sm, object_type
 ):
     """
     Test the ``validate_tags`` method when new_tags are added and user has
@@ -327,7 +327,7 @@ def test_validate_tags_add_new_tags_can_tag_on_object(
     new_tag_ids.append(new_tag.id)
 
     mock_sm.can_access = MagicMock(side_effect=[False, True])
-    mock_tag_find_by_id.return_value = new_tag
+    mock_tag_find_by_ids.return_value = [new_tag]
 
     validate_tags(object_type, current_tags, new_tag_ids)
 
@@ -338,9 +338,9 @@ def test_validate_tags_add_new_tags_can_tag_on_object(
 
 @pytest.mark.parametrize("object_type", OBJECT_TYPES)
 @patch("superset.commands.utils.security_manager")
-@patch("superset.commands.utils.TagDAO.find_by_name")
+@patch("superset.commands.utils.TagDAO.find_by_ids")
 def test_validate_tags_can_write_on_tag_unable_to_find_tag(
-    mock_tag_find_by_id, mock_sm, object_type
+    mock_tag_find_by_ids, mock_sm, object_type
 ):
     """
     Test the ``validate_tags`` method when an un-existing tag is being
@@ -348,7 +348,7 @@ def test_validate_tags_can_write_on_tag_unable_to_find_tag(
     """
     fake_id = 100
     mock_sm.can_access = MagicMock(return_value=True)
-    mock_tag_find_by_id.return_value = None
+    mock_tag_find_by_ids.return_value = []
     with pytest.raises(TagNotFoundValidationError):
         validate_tags(object_type, MOCK_TAGS, [fake_id])
     mock_sm.can_access.assert_called_once_with("can_write", "Tag")
@@ -356,9 +356,9 @@ def test_validate_tags_can_write_on_tag_unable_to_find_tag(
 
 @pytest.mark.parametrize("object_type", OBJECT_TYPES)
 @patch("superset.commands.utils.security_manager")
-@patch("superset.commands.utils.TagDAO.find_by_name")
+@patch("superset.commands.utils.TagDAO.find_by_ids")
 def test_validate_tags_can_tag_on_object_unable_to_find_tag(
-    mock_tag_find_by_id, mock_sm, object_type
+    mock_tag_find_by_ids, mock_sm, object_type
 ):
     """
     Test the ``validate_tags`` method when an un-existing tag is being
@@ -366,12 +366,48 @@ def test_validate_tags_can_tag_on_object_unable_to_find_tag(
     """
     fake_id = 100
     mock_sm.can_access = MagicMock(side_effect=[False, True])
-    mock_tag_find_by_id.return_value = None
+    mock_tag_find_by_ids.return_value = []
     with pytest.raises(TagNotFoundValidationError):
         validate_tags(object_type, MOCK_TAGS, [fake_id])
     mock_sm.can_access.assert_has_calls(
         [call("can_write", "Tag"), call("can_tag", object_type.name.capitalize())]
     )
+
+
+@pytest.mark.parametrize("object_type", OBJECT_TYPES)
+@patch("superset.commands.utils.security_manager")
+@patch("superset.commands.utils.TagDAO.find_by_ids")
+def test_validate_tags_batch_partial_missing(
+    mock_tag_find_by_ids, mock_sm, object_type
+):
+    """
+    Test that ``validate_tags`` raises when some of the new tags are missing,
+    verifying the batch lookup reports the first missing ID.
+    """
+    existing_tag = Tag(id=10, name="exists", type=TagType.custom)
+    mock_sm.can_access = MagicMock(return_value=True)
+    mock_tag_find_by_ids.return_value = [existing_tag]
+    with pytest.raises(TagNotFoundValidationError):
+        validate_tags(object_type, MOCK_TAGS, [10, 99])
+    mock_tag_find_by_ids.assert_called_once_with([10, 99])
+
+
+@pytest.mark.parametrize("object_type", OBJECT_TYPES)
+@patch("superset.commands.utils.security_manager")
+@patch("superset.commands.utils.TagDAO.find_by_ids")
+def test_validate_tags_batch_all_found(
+    mock_tag_find_by_ids, mock_sm, object_type
+):
+    """
+    Test that ``validate_tags`` succeeds when all new tags are found via
+    the batch query.
+    """
+    tag_a = Tag(id=10, name="tag_a", type=TagType.custom)
+    tag_b = Tag(id=11, name="tag_b", type=TagType.custom)
+    mock_sm.can_access = MagicMock(return_value=True)
+    mock_tag_find_by_ids.return_value = [tag_a, tag_b]
+    validate_tags(object_type, MOCK_TAGS, [10, 11])
+    mock_tag_find_by_ids.assert_called_once_with([10, 11])
 
 
 @pytest.mark.parametrize("object_type", OBJECT_TYPES)
