@@ -17,6 +17,7 @@
 """Unit tests for email service in Superset"""
 
 import logging
+import smtplib
 import ssl
 import tempfile
 import unittest
@@ -25,6 +26,7 @@ from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from unittest import mock
 
+import pytest
 from flask import current_app
 
 from superset.utils import core as utils
@@ -193,7 +195,9 @@ class TestEmailSmtp(SupersetTestCase):
         msg = MIMEMultipart()
         utils.send_mime_email("from", "to", msg, current_app.config, dryrun=False)
         mock_smtp.assert_called_with(
-            current_app.config["SMTP_HOST"], current_app.config["SMTP_PORT"]
+            current_app.config["SMTP_HOST"],
+            current_app.config["SMTP_PORT"],
+            timeout=current_app.config.get("SMTP_TIMEOUT", 30),
         )
         assert mock_smtp.return_value.starttls.called
         mock_smtp.return_value.login.assert_called_with(
@@ -218,6 +222,7 @@ class TestEmailSmtp(SupersetTestCase):
             current_app.config["SMTP_HOST"],
             current_app.config["SMTP_PORT"],
             context=None,
+            timeout=current_app.config.get("SMTP_TIMEOUT", 30),
         )
 
     @mock.patch("smtplib.SMTP_SSL")
@@ -235,6 +240,7 @@ class TestEmailSmtp(SupersetTestCase):
             current_app.config["SMTP_HOST"],
             current_app.config["SMTP_PORT"],
             context=mock.ANY,
+            timeout=current_app.config.get("SMTP_TIMEOUT", 30),
         )
         called_context = mock_smtp_ssl.call_args.kwargs["context"]
         assert called_context.verify_mode == ssl.CERT_REQUIRED
@@ -266,7 +272,9 @@ class TestEmailSmtp(SupersetTestCase):
         )
         assert not mock_smtp_ssl.called
         mock_smtp.assert_called_with(
-            current_app.config["SMTP_HOST"], current_app.config["SMTP_PORT"]
+            current_app.config["SMTP_HOST"],
+            current_app.config["SMTP_PORT"],
+            timeout=current_app.config.get("SMTP_TIMEOUT", 30),
         )
         assert not mock_smtp.login.called
         current_app.config["SMTP_USER"] = smtp_user
@@ -280,6 +288,53 @@ class TestEmailSmtp(SupersetTestCase):
         )
         assert not mock_smtp.called
         assert not mock_smtp_ssl.called
+
+    @mock.patch("smtplib.SMTP")
+    def test_send_mime_custom_timeout(self, mock_smtp):
+        mock_smtp.return_value = mock.Mock()
+        config = {**current_app.config, "SMTP_TIMEOUT": 60}
+        utils.send_mime_email("from", "to", MIMEMultipart(), config, dryrun=False)
+        mock_smtp.assert_called_with(
+            config["SMTP_HOST"],
+            config["SMTP_PORT"],
+            timeout=60,
+        )
+
+    @mock.patch("smtplib.SMTP")
+    def test_send_mime_timeout_defaults_to_30(self, mock_smtp):
+        mock_smtp.return_value = mock.Mock()
+        config = dict(current_app.config)
+        config.pop("SMTP_TIMEOUT", None)
+        utils.send_mime_email("from", "to", MIMEMultipart(), config, dryrun=False)
+        mock_smtp.assert_called_with(
+            config["SMTP_HOST"],
+            config["SMTP_PORT"],
+            timeout=30,
+        )
+
+    @mock.patch("smtplib.SMTP")
+    def test_send_mime_quit_called_on_login_failure(self, mock_smtp):
+        mock_instance = mock.Mock()
+        mock_instance.login.side_effect = smtplib.SMTPAuthenticationError(
+            535, b"auth failed"
+        )
+        mock_smtp.return_value = mock_instance
+        with pytest.raises(smtplib.SMTPAuthenticationError):
+            utils.send_mime_email(
+                "from", "to", MIMEMultipart(), current_app.config, dryrun=False
+            )
+        assert mock_instance.quit.called
+
+    @mock.patch("smtplib.SMTP")
+    def test_send_mime_quit_called_on_sendmail_failure(self, mock_smtp):
+        mock_instance = mock.Mock()
+        mock_instance.sendmail.side_effect = smtplib.SMTPException("send failed")
+        mock_smtp.return_value = mock_instance
+        with pytest.raises(smtplib.SMTPException):
+            utils.send_mime_email(
+                "from", "to", MIMEMultipart(), current_app.config, dryrun=False
+            )
+        assert mock_instance.quit.called
 
 
 if __name__ == "__main__":
