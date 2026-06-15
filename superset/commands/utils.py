@@ -146,9 +146,12 @@ def validate_tags(
 
     # Validate if new tags already exist
     additional_tags = [tag for tag in new_tag_ids if tag not in current_custom_tags]
-    for tag_id in additional_tags:
-        if not TagDAO.find_by_id(tag_id):
-            validation_error = f"Tag ID {tag_id} not found"
+    if additional_tags:
+        found_tags = TagDAO.find_by_ids(additional_tags)
+        if len(found_tags) != len(additional_tags):
+            found_ids = {tag.id for tag in found_tags}
+            missing = [t for t in additional_tags if t not in found_ids]
+            validation_error = f"Tag ID {missing[0]} not found"
             raise TagNotFoundValidationError(validation_error)
 
     return
