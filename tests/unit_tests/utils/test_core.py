@@ -672,8 +672,9 @@ def test_get_user_agent(mocker: MockerFixture, app_context: None) -> None:
 
 @with_config(
     {
-        "USER_AGENT_FUNC": lambda database,
-        source: f"{database.database_name} {source.name}"
+        "USER_AGENT_FUNC": lambda database, source: (
+            f"{database.database_name} {source.name}"
+        )
     }
 )
 def test_get_user_agent_custom(mocker: MockerFixture, app_context: None) -> None:
@@ -1620,6 +1621,70 @@ def test_merge_extra_form_data_timestamp_format_with_date_column():
     assert temporal_filter["subject"] == "event_date"
     assert temporal_filter["comparator"] == "2022-01-22T00:00:00 : 2025-01-22T23:59:59"
     assert temporal_filter["expressionType"] == "SIMPLE"
+    assert "extra_form_data" not in form_data
+
+
+def test_merge_extra_form_data_appends_interactive_groupby():
+    """
+    Test that interactive_groupby from extra_form_data is merged into form_data
+    using dict .get() rather than getattr (which would silently no-op on dicts).
+    """
+    form_data = {
+        "extra_form_data": {
+            "interactive_groupby": {"col1": True},
+        },
+    }
+    merge_extra_form_data(form_data)
+
+    assert form_data["interactive_groupby"] == {"col1": True}
+    assert "extra_form_data" not in form_data
+
+
+def test_merge_extra_form_data_appends_custom_form_data():
+    """
+    Test that custom_form_data from extra_form_data is merged into form_data.
+    """
+    form_data = {
+        "extra_form_data": {
+            "custom_form_data": {"my_key": "my_value"},
+        },
+    }
+    merge_extra_form_data(form_data)
+
+    assert form_data["custom_form_data"] == {"my_key": "my_value"}
+    assert "extra_form_data" not in form_data
+
+
+def test_merge_extra_form_data_merges_existing_append_key():
+    """
+    Test that when form_data already has a value for an append key,
+    the extra_form_data value is written under the correct dynamic key
+    (not the literal string "key").
+    """
+    form_data = {
+        "interactive_groupby": {"existing": "value"},
+        "extra_form_data": {
+            "interactive_groupby": {"new_key": "new_value"},
+        },
+    }
+    merge_extra_form_data(form_data)
+
+    assert "new_key" in form_data["interactive_groupby"]
+    assert "extra_form_data" not in form_data
+
+
+def test_merge_extra_form_data_no_append_keys_is_noop():
+    """
+    Test that when extra_form_data has no append keys (other than filters),
+    form_data is not modified with spurious keys.
+    """
+    form_data = {
+        "extra_form_data": {},
+    }
+    merge_extra_form_data(form_data)
+
+    assert "key" not in form_data
+    assert "interactive_groupby" not in form_data
     assert "extra_form_data" not in form_data
 
 
