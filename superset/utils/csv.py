@@ -73,18 +73,13 @@ def df_to_escaped_csv(df: pd.DataFrame, **kwargs: Any) -> Any:
     # Escape csv headers
     df = df.rename(columns=escape_values)
 
-    # Escape csv values. Iterate by index label (via ``items``) rather than by
-    # positional offset so the escaped value is written back to the correct row
-    # even when the DataFrame has a non-default index (e.g. the flattened
-    # MultiIndex produced by pivot_table_v2 post-processing). Pairing positional
-    # indices with the label-based ``.at`` accessor would otherwise create
-    # phantom rows and corrupt the output. Only string cells are reassigned, so
-    # the dtype of mixed object columns (e.g. nullable integers) is preserved.
+    # Escape csv values using vectorized column-level operations instead of
+    # per-cell iteration for significantly better performance on large exports.
     for name, column in df.items():
         if pd.api.types.is_string_dtype(column.dtype):
-            for label, value in column.items():
-                if isinstance(value, str):
-                    df.at[label, name] = escape_value(value)
+            mask = column.apply(lambda v: isinstance(v, str))
+            if mask.any():
+                df.loc[mask, name] = column[mask].map(escape_value)
 
     return df.to_csv(escapechar="\\", **kwargs)
 
